@@ -4125,11 +4125,11 @@ document.addEventListener('gesturestart',function(e){var t=e.target;if(!(t&&t.cl
 var FUJI='<svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><circle cx="35" cy="11" r="6" fill="#CF6B64"/><path d="M3 37 L19 13 Q24 5 29 13 L45 37 Z" fill="#A4BED3"/><path d="M15.8 18.2 L19 13 Q24 5 29 13 L32.2 18.2 L29.2 16.4 L26.2 19.4 L24 16.6 L21.8 19.4 L18.8 16.4 Z" fill="#FFFBF5"/></svg>';
 (function(){
  var SB_URL='https://qrmviyztnsmwmheuruyh.supabase.co',SB_KEY='sb_publishable_EgJoZATjRURsTIkOO36atw_ANDw1_YD';
- var KEYS=['places','trips','words','wishes','favs','known','kknown','uid'],LSK='jp_state_v1',LSD='jp_dirty_v1';
+ var KEYS=['places','trips','words','wishes','favs','known','kknown','uid'],LSK='jp_state_v1',LSD='jp_dirty_v1',BS='jp_base_v1',GT=window.__SYNC_TO||25000;
  var DEV=(function(){try{var d=localStorage.getItem('jp_dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('jp_dev',d)}return d}catch(e){return 'd'+Math.random().toString(36).slice(2,8)}})();
  function authed(){try{return localStorage.getItem('jp_authed')==='1'}catch(e){return false}}
  function setAuthed(v){try{if(v)localStorage.setItem('jp_authed','1');else localStorage.removeItem('jp_authed')}catch(e){}}
- var sb=null,userId=null,last={},dirty={},pushing=false,subscribed=false,timer=0,state='out',st=document.getElementById('syncst');
+ var sb=null,userId=null,last={},dirty={},base={},fresh=false,pushing=false,subscribed=false,timer=0,state='out',st=document.getElementById('syncst');
  function getV(k){return k==='places'?places:k==='trips'?trips:k==='words'?words:k==='wishes'?wishes:k==='favs'?favs:k==='known'?known:k==='kknown'?kknown:uid}
  function setV(k,v){
   if(k==='uid'){uid=Math.max(uid,+v||0);return}
@@ -4139,8 +4139,13 @@ var FUJI='<svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><ci
  function snap(k){return JSON.stringify(getV(k))}
  function maxId(){[places,trips,wishes].forEach(function(a){a.forEach(function(x){if(x&&x.id>uid)uid=x.id})})}
  function isEmpty(s){return s==='[]'||s==='{}'||s==='0'}
- function saveLocal(){try{var o={};KEYS.forEach(function(k){o[k]=getV(k)});localStorage.setItem(LSK,JSON.stringify(o));localStorage.setItem(LSD,JSON.stringify(dirty))}catch(e){}}
- function loadLocal(){try{var o=JSON.parse(localStorage.getItem(LSK)||'null');if(o)KEYS.forEach(function(k){if(o[k]!==undefined)setV(k,o[k])});maxId();dirty=JSON.parse(localStorage.getItem(LSD)||'{}')||{}}catch(e){dirty={}}}
+ function saveLocal(){try{var o={};KEYS.forEach(function(k){o[k]=getV(k)});localStorage.setItem(LSK,JSON.stringify(o));localStorage.setItem(LSD,JSON.stringify(dirty));localStorage.setItem(BS,JSON.stringify(base))}catch(e){}}
+ function loadLocal(){try{var raw=localStorage.getItem(LSK);fresh=!raw;var o=JSON.parse(raw||'null');if(o)KEYS.forEach(function(k){if(o[k]!==undefined)setV(k,o[k])});maxId();dirty=JSON.parse(localStorage.getItem(LSD)||'{}')||{};base=JSON.parse(localStorage.getItem(BS)||'{}')||{};
+  Object.keys(dirty).forEach(function(k){if(!(dirty[k]>1e12))dirty[k]=Date.now()})}catch(e){dirty={};base={}}}
+ /* Règle de conflit : pour chaque rubrique, la modification la plus RÉCENTE (heure de la modification, pas de l'envoi) l'emporte ; un appareil qui n'a jamais rien reçu cède toujours aux données existantes */
+ function ts(x){var t=Date.parse(x);return isNaN(t)?0:t}
+ function et(k){return dirty[k]>1e12?dirty[k]:Date.now()}
+ function canon(v){return JSON.stringify(v,function(q,x){if(x&&typeof x==='object'&&!Array.isArray(x)){var o={};Object.keys(x).sort().forEach(function(z){o[z]=x[z]});return o}return x})}
  /* texte d'état dans l'en-tête */
  var TXT={out:'Pas encore connecté',conn:'Connexion…',ok:'Synchronisé',saving:'Enregistrement…',off:'Hors ligne'};
  function setState(s){state=s;if(st)st.firstChild.nodeValue=TXT[s]||''}
@@ -4148,33 +4153,46 @@ var FUJI='<svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><ci
  loadLocal();KEYS.forEach(function(k){last[k]=snap(k)});
 
  /* détection des changements locaux (toutes les 0,7 s) puis envoi */
- function tick(){var ch=false;KEYS.forEach(function(k){var s=snap(k);if(s!==last[k]){last[k]=s;dirty[k]=1;ch=true}});if(ch){saveLocal();if(userId)schedule()}}
+ function tick(){var ch=false;KEYS.forEach(function(k){var s=snap(k);if(s!==last[k]){last[k]=s;dirty[k]=Date.now();ch=true}});if(ch){saveLocal();if(userId)schedule()}}
  function schedule(){clearTimeout(timer);timer=setTimeout(push,500)}
- function push(){
-  if(!sb||!userId||pushing)return;var keys=Object.keys(dirty);if(!keys.length){if(state!=='out'&&state!=='conn')setState('ok');return}
-  pushing=true;setState('saving');var sent={},now=new Date().toISOString(),rows=keys.map(function(k){sent[k]=snap(k);return{user_id:userId,key:k,value:getV(k),device:DEV,updated_at:now}});
-  sb.from('app_data').upsert(rows,{onConflict:'user_id,key'}).then(function(r){pushing=false;
-   if(r.error){setState('off');return}
-   keys.forEach(function(k){if(snap(k)===sent[k])delete dirty[k]});saveLocal();
-   if(Object.keys(dirty).length)schedule();else setState('ok')
-  },function(){pushing=false;setState('off')})}
- /* réception */
+ function fetchRows(){return sb.from('app_data').select('key,value,updated_at,device').then(function(r){if(r.error)throw r.error;return r.data||[]})}
  function applyKey(k,v){setV(k,v);maxId();last[k]=snap(k)}
+ /* rapproche les données reçues des données locales ; renvoie vrai si quelque chose a changé ici */
+ function merge(rows){tick();var chg=false;
+  rows.forEach(function(row){var k=row.key;if(KEYS.indexOf(k)<0||row.value===undefined||row.value===null)return;
+   if(k==='uid'){if(+row.value>uid){uid=+row.value;last.uid=snap('uid')}return}
+   var rt=ts(row.updated_at);
+   if(dirty[k]){var mine=row.device===DEV,same=!!base[k]&&rt<=base[k];
+    if(mine||same||!(rt>et(k)||(fresh&&!isEmpty(JSON.stringify(row.value)))))return;   /* la version locale est la plus récente : elle sera envoyée */
+    delete dirty[k]}
+   if(canon(row.value)!==canon(getV(k))){applyKey(k,row.value);chg=true}
+   if(rt>(base[k]||0))base[k]=rt});
+  fresh=false;return chg}
+ function push(){
+  if(!sb||!userId||pushing)return;if(!Object.keys(dirty).length){if(state!=='out'&&state!=='conn')setState('ok');return}
+  pushing=true;setState('saving');var done=false,guard=setTimeout(function(){if(!done){done=true;pushing=false;setState('off')}},GT);
+  function end(){if(done)return false;done=true;clearTimeout(guard);pushing=false;return true}
+  /* on regarde d'abord ce qui est déjà enregistré : rien n'est envoyé à l'aveugle */
+  fetchRows().then(function(rows){if(done)return;var chg=merge(rows);if(chg)refresh();var keys=Object.keys(dirty);
+   if(!keys.length){end();saveLocal();setState('ok');return}
+   var sent={},when={},out=keys.map(function(k){sent[k]=snap(k);when[k]=et(k);return{user_id:userId,key:k,value:getV(k),device:DEV,updated_at:new Date(when[k]).toISOString()}});
+   return sb.from('app_data').upsert(out,{onConflict:'user_id,key'}).then(function(r){
+    if(!end())return;
+    if(r.error){setState('off');return}
+    keys.forEach(function(k){base[k]=when[k];if(snap(k)===sent[k])delete dirty[k]});saveLocal();
+    if(Object.keys(dirty).length)schedule();else setState('ok')})
+  }).catch(function(){if(end())setState('off')})}
+ /* réception */
  function pull(){
   if(!sb||!userId)return Promise.resolve();
-  return sb.from('app_data').select('key,value').then(function(r){
-   if(r.error){setState('off');return}
-   var seen={},chg=false;
-   (r.data||[]).forEach(function(row){seen[row.key]=1;if(KEYS.indexOf(row.key)<0||dirty[row.key])return;
-    if(row.key==='uid'){if(+row.value>uid){uid=+row.value;last.uid=snap('uid')}return}
-    if(JSON.stringify(row.value)!==snap(row.key)){applyKey(row.key,row.value);chg=true}});
-   KEYS.forEach(function(k){if(!seen[k]&&!isEmpty(snap(k))){dirty[k]=1}});   /* première connexion : on envoie ce qui existe déjà ici */
+  return fetchRows().then(function(rows){var seen={};rows.forEach(function(r){seen[r.key]=1});
+   var chg=merge(rows);
+   KEYS.forEach(function(k){if(!seen[k]&&!isEmpty(snap(k))&&!dirty[k])dirty[k]=Date.now()});   /* première connexion : on envoie ce qui existe déjà ici */
    saveLocal();if(chg)refresh();
    if(Object.keys(dirty).length)schedule();else if(state!=='saving')setState('ok')
   },function(){setState('off')})}
- function onChange(p){var row=p&&p.new;if(!row||row.device===DEV||KEYS.indexOf(row.key)<0||dirty[row.key])return;
-  if(row.key==='uid'){if(+row.value>uid){uid=+row.value;last.uid=snap('uid')}return}
-  applyKey(row.key,row.value);saveLocal();refresh()}
+ function onChange(p){var row=p&&p.new;if(!row||row.device===DEV||KEYS.indexOf(row.key)<0)return;
+  var chg=merge([row]);saveLocal();if(chg)refresh()}
  function subscribe(){if(subscribed)return;subscribed=true;
   sb.channel('jp-sync').on('postgres_changes',{event:'*',schema:'public',table:'app_data'},onChange).subscribe(function(s){if(s==='SUBSCRIBED')pull()})}
 
@@ -4182,8 +4200,8 @@ var FUJI='<svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><ci
  var gate=null;
  function connect(session){if(userId===session.user.id&&subscribed){hideGate();return}userId=session.user.id;setAuthed(true);hideGate();setState('conn');pull().then(function(){push();subscribe()})}
  function logout(){if(Object.keys(dirty).length){setState('saving');push();setTimeout(function(){if(Object.keys(dirty).length){setState('off');return}doOut()},1500)}else doOut()}
- function doOut(){sb.auth.signOut().then(function(){userId=null;subscribed=false;setAuthed(false);try{localStorage.removeItem(LSK);localStorage.removeItem(LSD)}catch(e){}
-  KEYS.forEach(function(k){if(k==='uid')return;setV(k,Array.isArray(getV(k))?[]:{})});uid=0;KEYS.forEach(function(k){last[k]=snap(k)});dirty={};refresh();setState('out');showGate()})}
+ function doOut(){sb.auth.signOut().then(function(){userId=null;subscribed=false;setAuthed(false);try{localStorage.removeItem(LSK);localStorage.removeItem(LSD);localStorage.removeItem(BS)}catch(e){}
+  KEYS.forEach(function(k){if(k==='uid')return;setV(k,Array.isArray(getV(k))?[]:{})});uid=0;KEYS.forEach(function(k){last[k]=snap(k)});dirty={};base={};fresh=true;refresh();setState('out');showGate()})}
  function frErr(m){m=String(m||'');
   if(/invalid login/i.test(m))return'E-mail ou code incorrect.';
   if(/not confirmed/i.test(m))return'Accès créé mais pas encore activé. Préviens Claude.';
@@ -4248,7 +4266,8 @@ var FUJI='<svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><ci
  setInterval(tick,700);
  window.addEventListener('online',function(){if(sb&&!userId&&authed())resume();pull();push()});
  window.addEventListener('offline',function(){if(userId)setState('off')});
- document.addEventListener('visibilitychange',function(){if(document.hidden)return;if(sb&&!userId&&authed())resume();else if(userId){pull();push()}});
+ window.addEventListener('pagehide',function(){tick()});
+ document.addEventListener('visibilitychange',function(){if(document.hidden){tick();if(userId)push();return}if(sb&&!userId&&authed())resume();else if(userId){pull();push()}});
  setInterval(function(){if(!document.hidden&&userId){if(Object.keys(dirty).length)push();else pull()}},45000);
  window.__sync={tick:tick,push:push,pull:pull,dirty:function(){return dirty},state:function(){return state},onChange:onChange,KEYS:KEYS};
 })();
