@@ -157,7 +157,7 @@ h2{font-size:1.55rem}
 .mc{border-color:color-mix(in srgb,var(--ink) 14%,var(--bg))}
 /* semainier vertical */
 .wkv{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:16px}
-.wc{display:flex;flex-direction:column;gap:5px;min-width:0;padding:0;border:0;background:none;text-align:center;font:inherit}
+.wc{align-self:stretch;display:flex;flex-direction:column;gap:5px;min-width:0;padding:0;border:0;background:none;text-align:center;font:inherit}
 .wd{border-radius:14px;padding:7px 0 6px;background:color-mix(in srgb,var(--d) var(--mix2),var(--card));border:1px solid color-mix(in srgb,var(--d) var(--ol),var(--card))}
 .wd small{display:block;font-size:.64rem;line-height:1.25;color:color-mix(in srgb,var(--d) 45%,var(--ink))}
 .wd strong{display:block;font-size:1.2rem;line-height:1.25;font-weight:700}
@@ -232,6 +232,7 @@ h2{font-size:1.55rem}
 .mode .ic.tr{background:var(--d)}
 /* semainier : ivoire clair */
 .wb{background:var(--card);border:1px solid color-mix(in srgb,var(--ink) 11%,var(--bg))}
+.wc.empty{margin-top:0}
 .wc.empty .wd{background:var(--card);border-color:color-mix(in srgb,var(--ink) 11%,var(--bg))}
 .wc.empty .wd small{color:var(--muted)}
 .wc.empty.today .wd{box-shadow:0 0 0 2px var(--accent)}
