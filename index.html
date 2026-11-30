@@ -38,6 +38,9 @@ section{display:none;padding-top:8px}section.on{display:block}
 /* cartes teintées à plat, contour fin */
 .row,.mode,.entry,.leg{background:color-mix(in srgb,var(--d,var(--t8)) var(--mix),var(--card));border:1px solid color-mix(in srgb,var(--d,var(--t8)) 38%,var(--card))}
 .row{display:flex;align-items:center;gap:12px;width:100%;min-height:66px;padding:12px 16px;border-radius:20px;text-align:left}
+body{overflow-wrap:break-word}
+.mode .h b,.mode .h{min-width:0}
+dialog h2,dialog h3{min-width:0}
 .row .t{flex:1;min-width:0}.row b{font-weight:500;display:block}.row small{display:block;color:var(--muted);font-size:.8rem}
 .row .go{color:var(--muted);font-size:1.3rem;line-height:1}
 .ic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--d) var(--mix2),var(--card));color:color-mix(in srgb,var(--d) 50%,var(--ink))}
@@ -4134,14 +4137,22 @@ var FUJI='<svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><ci
  function setV(k,v){
   if(k==='uid'){uid=Math.max(uid,+v||0);return}
   var t=getV(k);
-  if(Array.isArray(t)){t.length=0;(Array.isArray(v)?v:[]).forEach(function(x){t.push(x)})}
+  if(Array.isArray(t)){
+   /* les fiches déjà en mémoire (par exemple celle d'un formulaire ouvert) sont mises à jour sur place : une modification en cours de saisie n'est pas perdue quand l'autre appareil envoie quelque chose */
+   var old={};t.forEach(function(o){if(o&&o.id!=null)old[o.id]=o});t.length=0;
+   (Array.isArray(v)?v:[]).forEach(function(x){if(!(x&&typeof x==='object'&&!Array.isArray(x)))return;
+    var o=x.id!=null?old[x.id]:null;
+    if(o&&o!==x){Object.keys(o).forEach(function(q){if(!(q in x))delete o[q]});Object.keys(x).forEach(function(q){o[q]=x[q]});t.push(o)}else t.push(x)})}
   else{Object.keys(t).forEach(function(x){delete t[x]});if(v&&typeof v==='object')Object.keys(v).forEach(function(x){t[x]=v[x]})}}
  function snap(k){return JSON.stringify(getV(k))}
  function maxId(){[places,trips,wishes].forEach(function(a){a.forEach(function(x){if(x&&x.id>uid)uid=x.id})})}
  function isEmpty(s){return s==='[]'||s==='{}'||s==='0'}
  function saveLocal(){try{var o={};KEYS.forEach(function(k){o[k]=getV(k)});localStorage.setItem(LSK,JSON.stringify(o));localStorage.setItem(LSD,JSON.stringify(dirty));localStorage.setItem(BS,JSON.stringify(base))}catch(e){}}
- function loadLocal(){try{var raw=localStorage.getItem(LSK);fresh=!raw;var o=JSON.parse(raw||'null');if(o)KEYS.forEach(function(k){if(o[k]!==undefined)setV(k,o[k])});maxId();dirty=JSON.parse(localStorage.getItem(LSD)||'{}')||{};base=JSON.parse(localStorage.getItem(BS)||'{}')||{};
-  Object.keys(dirty).forEach(function(k){if(!(dirty[k]>1e12))dirty[k]=Date.now()})}catch(e){dirty={};base={}}}
+ function loadLocal(){
+  try{var raw=localStorage.getItem(LSK);fresh=!raw;var o=JSON.parse(raw||'null');if(o&&typeof o==='object')KEYS.forEach(function(k){if(o[k]!==undefined)setV(k,o[k])});maxId()}catch(e){}
+  dirty=rdObj(LSD);base=rdObj(BS);
+  Object.keys(dirty).forEach(function(k){if(!(dirty[k]>1e12))dirty[k]=Date.now()})}
+ function rdObj(k){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch(e){return{}}}
  /* Règle de conflit : pour chaque rubrique, la modification la plus RÉCENTE (heure de la modification, pas de l'envoi) l'emporte ; un appareil qui n'a jamais rien reçu cède toujours aux données existantes */
  function ts(x){var t=Date.parse(x);return isNaN(t)?0:t}
  function et(k){return dirty[k]>1e12?dirty[k]:Date.now()}
