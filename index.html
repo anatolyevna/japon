@@ -571,6 +571,7 @@ input,select,textarea{font-size:16px!important}
 .jsv .trl line{pointer-events:none!important}
 
 .note:empty,.jnote:empty{display:none}
+.sdm{margin-top:14px;font-size:.84rem;color:var(--muted);max-width:62ch}
 .tbox{display:flex;align-items:baseline;gap:8px;width:fit-content;margin:8px 0 12px auto;padding:4px 12px;border:1px solid var(--line,#E9DFD6);border-radius:999px;font-size:.78rem;color:var(--muted)}
 .tbox b{color:var(--ink);font-weight:600;font-size:.86rem}
 .jsv .pin,.jsv .pin *{pointer-events:none!important;cursor:default}
@@ -2474,6 +2475,61 @@ var _rf12=refresh;
 refresh=function(){_rf12();renderWish()};
 LABELS.envies='Ajouter une envie';
 (function(){var old=$('#fab').onclick;$('#fab').onclick=function(){if(TAB==='envies')addWish({});else old.apply(this,arguments)}})();
+
+/* ---------- Transports : le bouton + cherche une destination (il ne crée plus de trajet) ---------- */
+LABELS.transports='Chercher une destination';
+var SD_NETS=['shink','train','metro','bus'];
+function sdStops(){var m={};SD_NETS.forEach(function(k){NETS[k].d.forEach(function(l){stopsOf(l).forEach(function(x){m[fold(x)]=x})})});return m}
+function sdResolve(q){var f=fold(String(q||'').trim());if(!f)return{names:[],alt:[]};var all=sdStops(),names=[];
+ if(all[f])names=[all[f]];
+ else places.forEach(function(p){if(p.n&&fold(p.n)===f&&p.city&&all[fold(p.city)]&&names.indexOf(all[fold(p.city)])<0)names.push(all[fold(p.city)])});
+ if(names.length)return{names:names,alt:[]};
+ return{names:[],alt:Object.keys(all).filter(function(x){return x.indexOf(f)>=0}).map(function(x){return all[x]}).slice(0,8)}}
+function sdSearch(fromQ,toQ){
+ var T=sdResolve(toQ),F=String(fromQ||'').trim()?sdResolve(fromQ):null;
+ var out={to:T,from:F,direct:[],change:[],serving:[]};
+ if(!T.names.length||(F&&!F.names.length))return out;
+ var allL=[];SD_NETS.forEach(function(k){NETS[k].d.forEach(function(l,i){allL.push({k:k,i:i,l:l,s:stopsOf(l)})})});
+ allL.forEach(function(x){var t=T.names.filter(function(n){return x.s.indexOf(n)>=0})[0];if(!t)return;
+  if(!F){out.serving.push({x:x,t:t});return}
+  var f=F.names.filter(function(n){return x.s.indexOf(n)>=0})[0];if(f&&f!==t)out.direct.push({x:x,f:f,t:t,c:calc(x.k,x.i,x.l,f,t)})});
+ if(F&&!out.direct.length){
+  var best={};
+  allL.forEach(function(A){var f=F.names.filter(function(n){return A.s.indexOf(n)>=0})[0];if(!f)return;
+   allL.forEach(function(B){if(B===A)return;var t=T.names.filter(function(n){return B.s.indexOf(n)>=0})[0];if(!t)return;
+    A.s.forEach(function(m){if(m===f||m===t||B.s.indexOf(m)<0)return;
+     var c1=calc(A.k,A.i,A.l,f,m),c2=calc(B.k,B.i,B.l,m,t),tot=(c1&&c2)?c1.min+c2.min:null,key=A.k+A.i+'/'+B.k+B.i,o=best[key];
+     if(!o||(tot!=null&&(o.tot==null||tot<o.tot)))best[key]={A:A,B:B,f:f,m:m,t:t,c1:c1,c2:c2,tot:tot}})})});
+  out.change=Object.keys(best).map(function(k){return best[k]}).sort(function(a,b){return(a.tot==null)-(b.tot==null)||(a.tot-b.tot)}).slice(0,6)}
+ return out}
+function sdGo(x){var d=$('#dlg');if(d.open)d.close();TV=x.k;TSEL[x.k]=x.i;renderTrans();window.scrollTo(0,0)}
+function sdInfo(c){if(!c)return'';var a=[];if(c.min!=null)a.push('≈ '+fmtMin(c.min));if(c.pr)a.push('≈ '+money(c.pr).split(' · ')[0]);return a.join(' · ')}
+function searchDest(){
+ var d=$('#dlg');if(d.open)d.close();d.replaceChildren();
+ d.append(el('h2',null,'Chercher une destination','font-size:1.3rem'));
+ function field(label,ph){var lab=el('label',null,label),inp=el('input');inp.type='text';inp.placeholder=ph;inp.autocomplete='off';lab.append(inp);d.append(lab);var sb=el('div','sugs');d.append(sb);
+  inp.addEventListener('input',function(){sb.replaceChildren();tripSug(inp.value).slice(0,6).forEach(function(s){var c=el('button','sug',s.label);c.type='button';c.onclick=function(){inp.value=s.fill;sb.replaceChildren();run()};sb.append(c)})});
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sb.replaceChildren();run()}});return inp}
+ var to=field('Où veux-tu aller ?','Ville, gare ou lieu…'),from=field('Depuis (facultatif)','Ville ou gare…'),res=el('div','sres');
+ var a=el('div','actions'),c=el('button','btn ghost','Fermer');c.type='button';c.onclick=function(){d.close()};
+ var go=el('button','btn','Chercher');go.type='button';go.onclick=run;a.append(c,go);d.append(a,res);
+ function sec(t){res.append(el('h3',null,t,'margin-top:18px'))}
+ function lineRow(x,sub){res.append(rowBtn(x.l.c,x.l.n,sub,'',function(){sdGo(x)},NKEY[x.k]))}
+ function run(){res.replaceChildren();d.querySelectorAll('.sugs').forEach(function(b){b.replaceChildren()});var q=to.value.trim();if(!q){res.append(el('p','sdm','Écris une destination.'));return}
+  var r=sdSearch(from.value,q);
+  function alts(R,which){if(!R.alt.length)return;res.append(el('p','sdm','Tu voulais dire :'));var w=el('div','chs');R.alt.forEach(function(n){var b=el('button','ch',n);b.type='button';b.onclick=function(){(which==='to'?to:from).value=n;run()};w.append(b)});res.append(w)}
+  if(!r.to.names.length){res.append(el('p','sdm','Cette destination n’est pas dans les lignes de l’application.'));alts(r.to,'to');return}
+  if(r.from&&!r.from.names.length){res.append(el('p','sdm','Ce départ n’est pas dans les lignes de l’application.'));alts(r.from,'from');return}
+  if(!r.from){sec('Lignes qui desservent '+r.to.names[0]);if(!r.serving.length)res.append(el('p','sdm','Aucune ligne.'));
+   r.serving.forEach(function(o){lineRow(o.x,NETS[o.x.k].lab+' · '+o.x.l.e)});return}
+  if(r.direct.length){sec('Directement');r.direct.forEach(function(o){lineRow(o.x,NETS[o.x.k].lab+' · '+(sdInfo(o.c)||(o.f+' → '+o.t)))});return}
+  if(r.change.length){sec('Avec un changement');
+   r.change.forEach(function(o){var sub=o.f+' → '+o.m+' → '+o.t+(o.tot!=null?' · ≈ '+fmtMin(o.tot)+' (hors correspondance)':'');
+    res.append(rowBtn(o.A.l.c,o.A.l.n+' puis '+o.B.l.n,sub,'',function(){sdGo(o.A)},NKEY[o.A.k]))});return}
+  res.append(el('p','sdm','Pas de liaison trouvée entre ces deux endroits dans les lignes de l’application.'))}
+ d.showModal()}
+(function(){var old=$('#fab').onclick;$('#fab').onclick=function(){if(TAB==='transports')searchDest();else old.apply(this,arguments)}})();
+
 
 /* ---------- Les envies apparaissent aussi dans la page de la ville ---------- */
 var _rd12=renderDest;
