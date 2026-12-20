@@ -1,6 +1,6 @@
 /* Service worker : toute l'app fonctionne hors ligne. Les données passent par Supabase (non interceptées). */
-var CACHE='japon-v5';
-var SHELL=['./','./index.html','./manifest.webmanifest','./icon-v2-180.png','./icon-v2-192.png','./icon-v2-512.png'];
+var CACHE='japon-v6';
+var SHELL=['./','./index.html','./manifest.webmanifest','./icon-v3-180.png','./icon-v3-192.png','./icon-v3-512.png'];
 var LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
 var FONTS='https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap';
 function warm(c){
